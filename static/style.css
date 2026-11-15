@@ -45,6 +45,16 @@ html, body {
   font-size: 0.95rem;
 }
 
+.wechat-tip {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 0.8fr 1.2fr;

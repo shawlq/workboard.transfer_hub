@@ -195,11 +195,116 @@
     await uploadFileList(dataTransfer.files);
   }
 
+  function fileBasename(path) {
+    const parts = String(path || "").replace(/\\/g, "/").split("/");
+    return parts[parts.length - 1] || "download";
+  }
+
+  function downloadUrlFor(path) {
+    const name = fileBasename(path);
+    return `/api/files/download/${encodeURIComponent(name)}?path=${encodeURIComponent(path)}`;
+  }
+
+  function isTouchLike() {
+    return window.matchMedia("(hover: none), (pointer: coarse)").matches
+      || navigator.maxTouchPoints > 0
+      || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  }
+
+  function isWeChat() {
+    return /MicroMessenger/i.test(navigator.userAgent || "");
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    // Client-side name wins → keeps 向日葵.docx on Chrome / Edge / Firefox / most Android browsers.
+    // Do NOT use hidden iframes — Chrome blocks those downloads as "下载失败".
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "download";
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  }
+
+  async function saveBlobAs(blob, filename) {
+    const type = blob.type && blob.type !== ""
+      ? blob.type
+      : "application/octet-stream";
+    const file = new File([blob], filename, { type });
+
+    // Mobile: system share sheet →「存储到文件 / Downloads」, keeps Chinese name
+    if (isTouchLike() && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        return "shared";
+      } catch (err) {
+        if (err && err.name === "AbortError") return "aborted";
+        // fall through to anchor download
+      }
+    }
+
+    triggerBlobDownload(blob, filename);
+    return "blob";
+  }
+
+  async function downloadOne(path) {
+    const name = fileBasename(path);
+    const url = downloadUrlFor(path);
+
+    if (isWeChat()) {
+      setStatus(
+        fileStatus,
+        "微信内无法可靠下载文件：请点右上角 ··· →「在浏览器中打开」后再下载",
+        "error",
+      );
+      return;
+    }
+
+    setStatus(fileStatus, `正在下载 ${name}…`);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        let detail = res.statusText;
+        const ct = res.headers.get("content-type") || "";
+        if (ct.includes("application/json")) {
+          const j = await res.json().catch(() => null);
+          if (j && j.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+        }
+        throw new Error(detail || "下载失败");
+      }
+      const blob = await res.blob();
+      const mode = await saveBlobAs(blob, name);
+      if (mode === "aborted") {
+        setStatus(fileStatus, "已取消", "");
+        return;
+      }
+      setStatus(
+        fileStatus,
+        mode === "shared" ? `请在分享面板选择「存储到文件」保存 ${name}` : `已下载 ${name}`,
+        "ok",
+      );
+    } catch (e) {
+      setStatus(fileStatus, e.message || "下载失败", "error");
+    }
+  }
+
   async function downloadSelected() {
     const paths = selectedPaths();
     if (!paths.length) return;
     if (paths.length === 1) {
-      window.location.href = `/api/files/download?path=${encodeURIComponent(paths[0])}`;
+      await downloadOne(paths[0]);
+      return;
+    }
+    if (isWeChat()) {
+      setStatus(
+        fileStatus,
+        "微信内无法可靠下载文件：请点右上角 ··· →「在浏览器中打开」后再下载",
+        "error",
+      );
       return;
     }
     setStatus(fileStatus, "正在打包…");
@@ -210,12 +315,11 @@
         body: JSON.stringify({ paths }),
       });
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "transfer-hub.zip";
-      a.click();
-      URL.revokeObjectURL(url);
+      const mode = await saveBlobAs(blob, "transfer-hub.zip");
+      if (mode === "aborted") {
+        setStatus(fileStatus, "已取消", "");
+        return;
+      }
       setStatus(fileStatus, `已下载 ${paths.length} 项`, "ok");
     } catch (e) {
       setStatus(fileStatus, e.message, "error");
@@ -566,7 +670,7 @@
     if (!btn) return;
     const path = btn.dataset.path;
     if (btn.dataset.act === "dl") {
-      window.location.href = `/api/files/download?path=${encodeURIComponent(path)}`;
+      downloadOne(path);
     } else if (btn.dataset.act === "pv") {
       previewFile(path, btn.dataset.kind);
     }
@@ -710,6 +814,8 @@
   });
 
   async function init() {
+    const tip = $("#wechat-tip");
+    if (tip && isWeChat()) tip.hidden = false;
     try {
       const cfg = await api("/api/config");
       $("#msg-limit-hint").textContent = `（保留 ${cfg.message_history_limit} 条）`;

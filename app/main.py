@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -13,6 +13,14 @@ STATIC_DIR = ROOT / "static"
 
 app = FastAPI(title="Transfer Hub", version="1.0.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.middleware("http")
+async def log_download_clients(request: Request, call_next):
+    if request.url.path.startswith("/api/files/download"):
+        ua = request.headers.get("user-agent", "-")
+        print(f"DOWNLOAD {request.client.host if request.client else '?'} {request.url.path}?{request.url.query} UA={ua}")
+    return await call_next(request)
 
 
 class MessageIn(BaseModel):
@@ -98,16 +106,32 @@ async def upload_files(
     return {"ok": True, "saved": saved}
 
 
-@app.get("/api/files/download")
-async def download_file(path: str) -> FileResponse:
+def _file_download_response(path: str) -> FileResponse:
     target = files_mod.safe_join(path)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="文件不存在")
+    # octet-stream avoids OEM "open with app" intercept; name comes from our header /
+    # frontend <a download>. Do not pass filename= to FileResponse (CJK → filename*-only).
     return FileResponse(
         path=str(target),
-        filename=target.name,
         media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": files_mod.content_disposition(target.name),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
+
+
+@app.get("/api/files/download")
+async def download_file(path: str) -> FileResponse:
+    return _file_download_response(path)
+
+
+@app.get("/api/files/download/{filename}")
+async def download_file_with_name(filename: str, path: str) -> FileResponse:
+    _ = filename
+    return _file_download_response(path)
 
 
 @app.post("/api/files/download-zip")
@@ -116,7 +140,10 @@ async def download_zip(body: PathsIn) -> Response:
     return Response(
         content=data,
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="transfer-hub.zip"'},
+        headers={
+            "Content-Disposition": files_mod.content_disposition("transfer-hub.zip"),
+            "Cache-Control": "no-store",
+        },
     )
 
 

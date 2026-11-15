@@ -7,10 +7,41 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import quote
 
 from fastapi import HTTPException, UploadFile
 
 from app.config import settings
+
+
+def ascii_fallback_filename(filename: str) -> str:
+    """ASCII-only name with original extension for DownloadManager / old clients."""
+    name = (filename or "download").replace("\r", "").replace("\n", "").replace('"', "")
+    path = Path(name)
+    suffix = path.suffix if path.suffix.isascii() else ""
+    stem_chars: list[str] = []
+    for ch in path.stem:
+        if ch.isascii() and (ch.isalnum() or ch in "-_."):
+            stem_chars.append(ch)
+        else:
+            stem_chars.append("_")
+    stem = "".join(stem_chars)
+    while "__" in stem:
+        stem = stem.replace("__", "_")
+    stem = stem.strip("._") or "file"
+    return f"{stem}{suffix}"
+
+
+def content_disposition(filename: str, disposition: str = "attachment") -> str:
+    """ASCII ``filename`` + RFC 5987 ``filename*`` (Unicode real name).
+
+    Primary save path is frontend blob + ``<a download="中文名">`` / Web Share.
+    This header is only for direct-navigation fallback.
+    """
+    name = (filename or "download").replace("\r", "").replace("\n", "").replace('"', "")
+    ascii_name = ascii_fallback_filename(name)
+    encoded = quote(name, safe="")
+    return f'{disposition}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded}'
 
 TEXT_EXTENSIONS = {
     ".txt",
