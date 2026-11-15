@@ -1,0 +1,8 @@
+{
+  "host": "0.0.0.0",
+  "port": 8765,
+  "upload_dir": "./data/uploads",
+  "messages_file": "./data/messages.json",
+  "message_history_limit": 50,
+  "max_upload_size_mb": 2048
+}

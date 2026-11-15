@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Transfer Hub</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="top">
+    <h1>Transfer Hub</h1>
+    <p class="tagline">本地文件与临时消息中转</p>
+  </header>
+
+  <main class="layout">
+    <section class="panel" id="msg-panel" aria-labelledby="msg-title">
+      <div class="panel-head">
+        <h2 id="msg-title">临时消息</h2>
+        <div class="actions">
+          <button type="button" class="btn primary" id="btn-send">发送</button>
+          <button type="button" class="btn" id="btn-recv">接收</button>
+          <button type="button" class="btn" id="btn-copy">复制</button>
+          <button type="button" class="btn" id="btn-clear">清空</button>
+        </div>
+      </div>
+
+      <label class="sr-only" for="msg-input">消息内容</label>
+      <textarea id="msg-input" rows="8" placeholder="输入文本，或粘贴截图后点发送…"></textarea>
+      <div class="pending-images" id="pending-images" hidden></div>
+
+      <div class="history-head">
+        <h3>历史消息 <span id="msg-limit-hint"></span></h3>
+        <button type="button" class="btn danger" id="btn-clear-history">全部清除</button>
+      </div>
+      <ul class="msg-list" id="msg-list">
+        <li class="empty">暂无消息</li>
+      </ul>
+      <p class="status" id="msg-status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel" id="files-panel" aria-labelledby="files-title">
+      <div class="panel-head">
+        <h2 id="files-title">文件管理</h2>
+        <div class="actions">
+          <label class="btn">
+            上传文件
+            <input type="file" id="file-input" multiple hidden />
+          </label>
+          <label class="btn">
+            上传文件夹
+            <input type="file" id="folder-input" webkitdirectory multiple hidden />
+          </label>
+          <button type="button" class="btn" id="btn-refresh-files">刷新</button>
+          <button type="button" class="btn" id="btn-download-selected" disabled>下载选中</button>
+          <button type="button" class="btn danger" id="btn-delete-selected" disabled>删除选中</button>
+        </div>
+      </div>
+
+      <div class="dropzone" id="dropzone">
+        <p>拖拽文件或文件夹到此处上传</p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="file-table">
+          <thead>
+            <tr>
+              <th class="col-check"><input type="checkbox" id="check-all" title="全选" /></th>
+              <th>文件名</th>
+              <th class="col-size">大小</th>
+              <th class="col-time">上传时间</th>
+              <th class="col-ops">操作</th>
+            </tr>
+          </thead>
+          <tbody id="file-tbody">
+            <tr><td colspan="5" class="empty">暂无文件</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="status" id="file-status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <dialog id="preview-dialog">
+    <div class="dialog-bar" id="preview-bar">
+      <strong id="preview-title" title="拖拽移动，双击最大化">预览</strong>
+      <div class="dialog-bar-actions">
+        <button type="button" class="dialog-win-btn" id="btn-max-preview" title="最大化" aria-label="最大化">+</button>
+        <button type="button" class="dialog-win-btn close" id="btn-close-preview" title="关闭" aria-label="关闭">×</button>
+      </div>
+    </div>
+    <div class="dialog-body" id="preview-body"></div>
+    <div class="dialog-resize" id="preview-resize" title="拖拽调整大小"></div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

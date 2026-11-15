@@ -1,0 +1,4 @@
+.service.pid
+service.log
+data/messages.json
+data/uploads/
