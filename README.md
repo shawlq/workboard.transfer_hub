@@ -2,7 +2,7 @@
 
 局域网文件 / 临时消息中转：Pad、手机、PC 用浏览器打开同一页面，即可传文件、中转文本与剪贴板图片。
 
-无鉴权，仅可信局域网（含 Tailscale）使用。默认端口 `8765`。
+无鉴权，仅可信局域网（含 Tailscale）使用。默认端口 `12002`。
 
 ## 快速操作（给 AI / 运维）
 
@@ -20,8 +20,8 @@ cd ~/workdir/workboard/transfer_hub
 
 访问：
 
-- 本机：`http://127.0.0.1:8765`
-- 局域网 / Tailscale：`http://<本机IP>:8765`（启动日志会打印 `192.168.*` / `100.*`）
+- 本机：`http://127.0.0.1:12002`
+- 局域网 / Tailscale：`http://<本机IP>:12002`（启动日志会打印 `192.168.*` / `100.*`）
 
 ## 能做什么
 
@@ -36,7 +36,7 @@ cd ~/workdir/workboard/transfer_hub
 | 字段 | 默认 | 含义 |
 |------|------|------|
 | `host` | `0.0.0.0` | 监听地址（全网卡） |
-| `port` | `8765` | 端口 |
+| `port` | `12002` | 端口 |
 | `upload_dir` | `./data/uploads` | 上传目录 |
 | `messages_file` | `./data/messages.json` | 消息 JSON |
 | `message_history_limit` | `50` | 历史条数上限 |
@@ -59,5 +59,5 @@ transfer_hub/
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8765
+uvicorn app.main:app --host 0.0.0.0 --port 12002
 ```

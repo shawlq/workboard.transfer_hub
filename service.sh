@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 NAME="Transfer Hub"
 PID_FILE=".service.pid"
 LOG_FILE="service.log"
-DEFAULT_PORT=8765
+DEFAULT_PORT=12002
 
 read_port() {
   python3 -c "import json; print(json.load(open('config.json')).get('port', ${DEFAULT_PORT}))" 2>/dev/null || echo "${DEFAULT_PORT}"
