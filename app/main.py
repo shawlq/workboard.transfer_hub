@@ -27,6 +27,8 @@ class MessageIn(BaseModel):
     text: str = Field(default="")
     kind: str = Field(default="text")
     path: str | None = Field(default=None)
+    paths: list[str] = Field(default_factory=list)
+    role: str = Field(default="user")
 
 
 class PathsIn(BaseModel):
@@ -60,17 +62,33 @@ async def get_messages() -> dict:
 @app.post("/api/messages")
 async def post_message(body: MessageIn) -> dict:
     kind = (body.kind or "text").strip().lower()
-    if kind not in ("text", "image"):
+    if kind not in ("text", "image", "file"):
         raise HTTPException(status_code=400, detail="不支持的消息类型")
+    role = (body.role or "user").strip().lower()
+    if role not in ("user", "agent"):
+        raise HTTPException(status_code=400, detail="不支持的角色")
     path = body.path
+    paths = [p for p in (body.paths or []) if isinstance(p, str) and p.strip()]
     if kind == "image":
         if not path:
             raise HTTPException(status_code=400, detail="图片消息缺少 path")
         target = files_mod.safe_join(path)
         if not target.is_file():
             raise HTTPException(status_code=400, detail="图片文件不存在")
-    entry = messages_mod.add_message(body.text, kind=kind, path=path)
-    return {"ok": True, "message": entry}
+    if kind == "file":
+        if not path and not paths:
+            raise HTTPException(status_code=400, detail="文件消息缺少 path/paths")
+        if path and not paths:
+            paths = [path]
+            path = None
+    entry, trimmed = messages_mod.add_message(
+        body.text,
+        kind=kind,
+        path=path,
+        paths=paths or None,
+        role=role,
+    )
+    return {"ok": True, "message": entry, "trimmed": trimmed}
 
 
 @app.delete("/api/messages")

@@ -41,25 +41,37 @@ def add_message(
     *,
     kind: str = "text",
     path: str | None = None,
-) -> dict[str, Any]:
+    paths: list[str] | None = None,
+    role: str = "user",
+) -> tuple[dict[str, Any], bool]:
     text = text if text is not None else ""
     kind = kind or "text"
+    role = (role or "user").strip().lower()
+    if role not in ("user", "agent"):
+        role = "user"
     entry: dict[str, Any] = {
         "id": datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f"),
         "text": text,
         "kind": kind,
+        "role": role,
         "created_at": _now_iso(),
     }
     if path:
         entry["path"] = path
+    if paths:
+        cleaned = [p for p in paths if isinstance(p, str) and p.strip()]
+        if cleaned:
+            entry["paths"] = cleaned
+    trimmed = False
     with _lock:
         messages = _read()
         messages.append(entry)
         limit = max(1, settings.message_history_limit)
         if len(messages) > limit:
             messages = messages[-limit:]
+            trimmed = True
         _write(messages)
-    return entry
+    return entry, trimmed
 
 
 def delete_message(msg_id: str) -> dict[str, Any] | None:

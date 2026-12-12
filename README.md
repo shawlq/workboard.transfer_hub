@@ -27,9 +27,12 @@ cd ~/workdir/workboard/transfer_hub
 
 | 能力 | 说明 |
 |------|------|
+| 对话 | 顶部聊天对话框：用户消息靠右、Agent 靠左（Agent 接口已预留，尚未接入）；支持粘贴图、上传文件/文件夹、复制 |
 | 文件 | 多文件/文件夹上传（拖拽）、下载、多选 zip、删除；图片与文本预览 |
-| 消息 | 临时文本/粘贴图；历史默认保留 50 条；可复制、单删、清空 |
-| 存储 | 文件在 `data/uploads/`；消息在 `data/messages.json` |
+| 消息 | 临时文本/粘贴图；历史默认保留 50 条；可复制、单删、清空；与对话框共用同一消息流 |
+| 存储 | 文件在 `data/uploads/`；消息在 `data/messages.json`（含 `role` / `kind=file`） |
+
+对话面板与下方两栏联动：发送的文本与粘贴图经临时消息 API 写入，可在「临时消息」看到；聊天上传按钮的文件/文件夹只走文件管理（可在「文件管理」看到），对话区会留一条上传记录，但不会进入「临时消息」列表。下一步接入 Agent 时，前端可实现 `dispatchToAgent` / `appendAgentReply`（见 `static/app.js`）。
 
 ## 配置 `config.json`
 
@@ -39,7 +42,7 @@ cd ~/workdir/workboard/transfer_hub
 | `port` | `12002` | 端口 |
 | `upload_dir` | `./data/uploads` | 上传目录 |
 | `messages_file` | `./data/messages.json` | 消息 JSON |
-| `message_history_limit` | `50` | 历史条数上限 |
+| `message_history_limit` | `1000` | 临时消息缓存上限 |
 | `max_upload_size_mb` | `2048` | 前端提示用上限 |
 
 ## 目录

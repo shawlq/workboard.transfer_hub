@@ -3,6 +3,6 @@
   "port": 12002,
   "upload_dir": "./data/uploads",
   "messages_file": "./data/messages.json",
-  "message_history_limit": 50,
+  "message_history_limit": 1000,
   "max_upload_size_mb": 2048
 }

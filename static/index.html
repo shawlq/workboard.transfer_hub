@@ -11,7 +11,7 @@
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" sizes="180x180" />
   <link rel="manifest" href="/static/site.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/style.css?v=20261212-chatscroll" />
 </head>
 <body>
   <header class="top">
@@ -21,6 +21,43 @@
       当前是微信内置浏览器，文件下载常会失败。请点右上角 <strong>···</strong> →「在浏览器中打开」后再下载。
     </p>
   </header>
+
+  <section class="panel chat-panel" id="chat-panel" aria-labelledby="chat-title">
+    <div class="panel-head">
+      <h2 id="chat-title">对话</h2>
+      <p class="chat-hint">发送的文本/粘贴图 → 临时消息；上传按钮的文件/文件夹 → 文件管理</p>
+    </div>
+    <div class="chat-list-wrap">
+      <div class="chat-list" id="chat-list" role="log" aria-live="polite">
+        <div class="chat-empty">暂无对话，发送消息或上传文件开始</div>
+      </div>
+      <button type="button" class="chat-jump-bottom" id="btn-chat-bottom" title="回到最新消息" aria-label="回到最新消息" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 16.5l-6-6 1.4-1.4L11 12.7V4h2v8.7l3.6-3.6L18 10.5l-6 6zM5 18h14v2H5z"/></svg>
+      </button>
+    </div>
+    <div class="chat-pending" id="chat-pending" hidden></div>
+    <div class="chat-compose">
+      <label class="sr-only" for="chat-input">对话输入</label>
+      <textarea id="chat-input" rows="2" placeholder="输入消息，粘贴截图；Enter 发送，Shift+Enter 换行…"></textarea>
+      <div class="chat-tools">
+        <div class="chat-upload-wrap">
+          <button type="button" class="icon-btn" id="btn-chat-upload" title="上传文件/文件夹" aria-label="上传文件或文件夹" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
+          </button>
+          <div class="chat-upload-menu" id="chat-upload-menu" hidden>
+            <button type="button" class="chat-upload-opt" id="btn-chat-upload-file">上传文件</button>
+            <button type="button" class="chat-upload-opt" id="btn-chat-upload-folder">上传文件夹</button>
+          </div>
+          <input type="file" id="chat-file-input" multiple hidden />
+          <input type="file" id="chat-folder-input" webkitdirectory multiple hidden />
+        </div>
+        <button type="button" class="icon-btn primary" id="btn-chat-send" title="发送" aria-label="发送">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+    </div>
+    <p class="status" id="chat-status" aria-live="polite"></p>
+  </section>
 
   <main class="layout">
     <section class="panel" id="msg-panel" aria-labelledby="msg-title">
@@ -45,6 +82,7 @@
       <ul class="msg-list" id="msg-list">
         <li class="empty">暂无消息</li>
       </ul>
+      <nav class="pager" id="msg-pager" aria-label="历史消息翻页" hidden></nav>
       <p class="status" id="msg-status" aria-live="polite"></p>
     </section>
 
@@ -86,6 +124,7 @@
           </tbody>
         </table>
       </div>
+      <nav class="pager" id="file-pager" aria-label="文件列表翻页" hidden></nav>
       <p class="status" id="file-status" aria-live="polite"></p>
     </section>
   </main>
@@ -102,6 +141,6 @@
     <div class="dialog-resize" id="preview-resize" title="拖拽调整大小"></div>
   </dialog>
 
-  <script src="/static/app.js?v=20261115-5"></script>
+  <script src="/static/app.js?v=20261212-chatdel2"></script>
 </body>
 </html>

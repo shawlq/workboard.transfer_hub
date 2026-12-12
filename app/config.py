@@ -38,7 +38,7 @@ def load_settings() -> Settings:
         port=int(raw.get("port", 8765)),
         upload_dir=upload_dir,
         messages_file=messages_file,
-        message_history_limit=int(raw.get("message_history_limit", 50)),
+        message_history_limit=int(raw.get("message_history_limit", 1000)),
         max_upload_size_mb=int(raw.get("max_upload_size_mb", 2048)),
     )
 

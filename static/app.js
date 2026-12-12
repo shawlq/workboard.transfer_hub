@@ -5,9 +5,11 @@
 
   const fileTbody = $("#file-tbody");
   const fileStatus = $("#file-status");
+  const filePager = $("#file-pager");
   const msgStatus = $("#msg-status");
   const msgInput = $("#msg-input");
   const msgList = $("#msg-list");
+  const msgPager = $("#msg-pager");
   const pendingImagesEl = $("#pending-images");
   const dropzone = $("#dropzone");
   const checkAll = $("#check-all");
@@ -16,11 +18,29 @@
   const previewDialog = $("#preview-dialog");
   const previewBody = $("#preview-body");
   const previewTitle = $("#preview-title");
+  const chatList = $("#chat-list");
+  const chatInput = $("#chat-input");
+  const chatStatus = $("#chat-status");
+  const chatPendingEl = $("#chat-pending");
+  const chatUploadMenu = $("#chat-upload-menu");
+  const btnChatUpload = $("#btn-chat-upload");
+  const btnChatBottom = $("#btn-chat-bottom");
 
+  const PAGE_SIZE = 50;
+  const CHAT_PAGE_SIZE = 50;
   let filesCache = [];
   let messagesCache = [];
+  let tempMessagesCache = [];
+  let msgPage = 1;
+  let filePage = 1;
+  let messageHistoryLimit = 1000;
+  let chatLoadedCount = CHAT_PAGE_SIZE;
+  let chatLoadingOlder = false;
+  let chatNearBottom = true;
   /** @type {{ id: string, file: File, url: string }[]} */
   let pendingImages = [];
+  /** @type {{ id: string, file: File, url: string }[]} */
+  let chatPendingImages = [];
 
   const IMAGE_MIME_EXT = {
     "image/png": "png",
@@ -68,18 +88,72 @@
     btnDelete.disabled = n === 0;
   }
 
-  function renderFiles(files) {
-    filesCache = files;
-    if (!files.length) {
+  /** @type {Set<string>} */
+  let highlightPaths = new Set();
+
+  function totalPages(count) {
+    return Math.max(1, Math.ceil(count / PAGE_SIZE));
+  }
+
+  function clampPage(page, count) {
+    return Math.min(Math.max(1, page), totalPages(count));
+  }
+
+  function renderPager(el, page, count, onPage) {
+    if (!el) return;
+    const pages = totalPages(count);
+    if (count <= PAGE_SIZE) {
+      el.hidden = true;
+      el.innerHTML = "";
+      el.onclick = null;
+      return;
+    }
+    el.hidden = false;
+    const buttons = [];
+    for (let i = 1; i <= pages; i += 1) {
+      buttons.push(
+        `<button type="button" class="pager-btn${i === page ? " active" : ""}" data-page="${i}"${
+          i === page ? " disabled" : ""
+        }>${i}</button>`
+      );
+    }
+    el.innerHTML = `${buttons.join("")}<span class="pager-info">共 ${count} 条</span>`;
+    el.onclick = (e) => {
+      const btn = e.target.closest(".pager-btn");
+      if (!btn || btn.disabled) return;
+      const next = Number(btn.dataset.page);
+      if (!Number.isFinite(next)) return;
+      onPage(next);
+    };
+  }
+
+  function renderFiles(files, opts = {}) {
+    const highlight = opts.highlightPaths || [];
+    if (highlight.length) {
+      highlightPaths = new Set(highlight);
+      filePage = 1;
+    }
+    // 新上传在上，避免中文文件名被字母序挤到表底误以为「没保存」
+    const sorted = [...(files || [])].sort((a, b) => String(b.mtime || "").localeCompare(String(a.mtime || "")));
+    filesCache = sorted;
+    filePage = clampPage(filePage, sorted.length);
+    renderPager(filePager, filePage, sorted.length, (p) => {
+      filePage = p;
+      renderFiles(filesCache);
+    });
+    if (!sorted.length) {
       fileTbody.innerHTML = '<tr><td colspan="5" class="empty">暂无文件</td></tr>';
       checkAll.checked = false;
       syncSelectionButtons();
       return;
     }
-    fileTbody.innerHTML = files
+    const start = (filePage - 1) * PAGE_SIZE;
+    const pageItems = sorted.slice(start, start + PAGE_SIZE);
+    fileTbody.innerHTML = pageItems
       .map((f) => {
         const canPreview = f.kind === "image" || f.kind === "text";
-        return `<tr>
+        const hi = highlightPaths.has(f.path) ? " file-row-new" : "";
+        return `<tr class="${hi.trim()}">
           <td class="col-check"><input type="checkbox" class="row-check" value="${escapeAttr(f.path)}" /></td>
           <td><span class="path-name">${escapeHtml(f.path)}</span></td>
           <td class="col-size">${formatSize(f.size)}</td>
@@ -93,6 +167,8 @@
       .join("");
     checkAll.checked = false;
     syncSelectionButtons();
+    const wrap = fileTbody.closest(".table-wrap");
+    if (wrap && highlightPaths.size) wrap.scrollTop = 0;
   }
 
   function escapeHtml(s) {
@@ -107,33 +183,42 @@
     return escapeHtml(s).replace(/'/g, "&#39;");
   }
 
-  async function refreshFiles() {
+  async function refreshFiles(opts = {}) {
     setStatus(fileStatus, "加载中…");
     try {
       const data = await api("/api/files");
-      renderFiles(data.files || []);
-      setStatus(fileStatus, `共 ${data.files.length} 个文件`, "ok");
+      renderFiles(data.files || [], opts);
+      const n = (data.files || []).length;
+      const hi = opts.highlightPaths || [];
+      if (hi.length) {
+        setStatus(fileStatus, `已保存到文件管理：${hi.length} 个（共 ${n}）`, "ok");
+      } else {
+        setStatus(fileStatus, `共 ${n} 个文件`, "ok");
+      }
     } catch (e) {
       setStatus(fileStatus, e.message, "error");
     }
   }
 
-  async function uploadFileList(fileList, pathMap) {
+  async function uploadFileList(fileList, pathMap, statusEl = fileStatus) {
     const files = [...fileList];
-    if (!files.length) return;
+    if (!files.length) return [];
     const fd = new FormData();
     for (const f of files) {
       const rel = (pathMap && pathMap.get(f)) || f.webkitRelativePath || f.name;
       fd.append("files", f, f.name);
       fd.append("relative_paths", rel.replace(/\\/g, "/"));
     }
-    setStatus(fileStatus, `正在上传 ${files.length} 个文件…`);
+    setStatus(statusEl, `正在上传 ${files.length} 个文件…`);
     try {
       const data = await api("/api/files/upload", { method: "POST", body: fd });
-      setStatus(fileStatus, `已上传 ${data.saved.length} 个文件`, "ok");
-      await refreshFiles();
+      const saved = data.saved || [];
+      setStatus(statusEl, `已上传 ${saved.length} 个文件到文件管理`, "ok");
+      await refreshFiles({ highlightPaths: saved });
+      return saved;
     } catch (e) {
-      setStatus(fileStatus, e.message, "error");
+      setStatus(statusEl, e.message, "error");
+      throw e;
     }
   }
 
@@ -499,14 +584,14 @@
 
   bindPreviewWindowControls();
 
-  function renderPendingImages() {
-    if (!pendingImages.length) {
-      pendingImagesEl.hidden = true;
-      pendingImagesEl.innerHTML = "";
+  function renderPendingList(el, list) {
+    if (!list.length) {
+      el.hidden = true;
+      el.innerHTML = "";
       return;
     }
-    pendingImagesEl.hidden = false;
-    pendingImagesEl.innerHTML = pendingImages
+    el.hidden = false;
+    el.innerHTML = list
       .map(
         (p) => `<div class="pending-item">
           <img src="${p.url}" alt="待发送图片" />
@@ -516,10 +601,24 @@
       .join("");
   }
 
+  function renderPendingImages() {
+    renderPendingList(pendingImagesEl, pendingImages);
+  }
+
+  function renderChatPending() {
+    renderPendingList(chatPendingEl, chatPendingImages);
+  }
+
   function clearPendingImages() {
     for (const p of pendingImages) URL.revokeObjectURL(p.url);
     pendingImages = [];
     renderPendingImages();
+  }
+
+  function clearChatPending() {
+    for (const p of chatPendingImages) URL.revokeObjectURL(p.url);
+    chatPendingImages = [];
+    renderChatPending();
   }
 
   function addPendingImage(file) {
@@ -527,6 +626,259 @@
     const url = URL.createObjectURL(file);
     pendingImages.push({ id, file, url });
     renderPendingImages();
+  }
+
+  function addChatPendingImage(file) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const url = URL.createObjectURL(file);
+    chatPendingImages.push({ id, file, url });
+    renderChatPending();
+  }
+
+  function messageFilePaths(m) {
+    if (Array.isArray(m.paths) && m.paths.length) return m.paths;
+    if (m.path) return [m.path];
+    return [];
+  }
+
+  function copyPayloadForMessage(m) {
+    if (!m) return "";
+    if (m.kind === "image" && m.path) return m.path;
+    if (m.kind === "file") {
+      const paths = messageFilePaths(m);
+      return paths.join("\n") || m.text || "";
+    }
+    return m.text || "";
+  }
+
+  /**
+   * @typedef {{ role?: 'user'|'agent', kind?: string, text?: string, path?: string, paths?: string[] }} ChatPayload
+   */
+
+  function notifyCacheFullIfNeeded(trimmed) {
+    if (!trimmed) return;
+    alert(
+      `临时消息缓存已满（上限 ${messageHistoryLimit} 条），最旧消息已被覆盖。` +
+        `可在 config.json 中修改 message_history_limit 调整缓存大小。`
+    );
+  }
+
+  async function postChatMessage(payload) {
+    const body = {
+      text: payload.text || "",
+      kind: payload.kind || "text",
+      role: payload.role || "user",
+    };
+    if (payload.path) body.path = payload.path;
+    if (payload.paths && payload.paths.length) body.paths = payload.paths;
+    const data = await api("/api/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { message: data.message, trimmed: !!data.trimmed };
+  }
+
+  /** 下一步：把用户消息交给 agent；当前为空实现 */
+  async function dispatchToAgent(_userEntry) {
+    return null;
+  }
+
+  /** 下一步：agent 回复写入左侧气泡 */
+  async function appendAgentReply(text, extra = {}) {
+    const { message: entry, trimmed } = await postChatMessage({
+      role: "agent",
+      kind: extra.kind || "text",
+      text,
+      path: extra.path,
+      paths: extra.paths,
+    });
+    await refreshMessages({ quiet: true });
+    notifyCacheFullIfNeeded(trimmed);
+    return entry;
+  }
+
+  const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico", "avif"]);
+  const TEXT_EXTS = new Set([
+    "txt", "md", "markdown", "json", "jsonl", "csv", "tsv", "log", "yml", "yaml",
+    "xml", "html", "htm", "css", "js", "ts", "tsx", "jsx", "py", "sh", "bash",
+    "zsh", "toml", "ini", "cfg", "conf", "env", "sql", "rs", "go", "java", "c",
+    "h", "cpp", "hpp", "cc", "rb", "php", "swift", "kt", "r", "pl", "lua",
+  ]);
+
+  function guessFileKind(path) {
+    const cached = filesCache.find((f) => f.path === path);
+    if (cached && cached.kind) return cached.kind;
+    const ext = String(path).split(".").pop()?.toLowerCase() || "";
+    if (IMAGE_EXTS.has(ext)) return "image";
+    if (TEXT_EXTS.has(ext)) return "text";
+    return "binary";
+  }
+
+  async function probeFileExists(path) {
+    try {
+      const res = await fetch(`/api/files/preview?path=${encodeURIComponent(path)}`);
+      // 404：文件已删；200 可预览 / 400 不支持预览但文件仍在
+      return res.status !== 404;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function notifyFileMissing(statusEl = chatStatus) {
+    alert("已无法找到该文件");
+    if (statusEl) setStatus(statusEl, "已无法找到该文件", "error");
+  }
+
+  async function openChatFile(path, statusEl = chatStatus) {
+    if (!path) return;
+    const exists = await probeFileExists(path);
+    if (!exists) {
+      notifyFileMissing(statusEl);
+      return;
+    }
+    const kind = guessFileKind(path);
+    if (kind === "image" || kind === "text") {
+      await previewFile(path, kind);
+      if (statusEl) setStatus(statusEl, `已打开 ${path}`, "ok");
+      return;
+    }
+    try {
+      const data = await api(`/api/files/preview?path=${encodeURIComponent(path)}`);
+      if (data.kind === "image") {
+        await previewFile(path, "image");
+      } else if (data.kind === "text") {
+        previewTitle.textContent = path;
+        previewBody.innerHTML = `<pre>${escapeHtml(data.content || "")}</pre>`;
+        openPreviewWindow();
+      } else {
+        await downloadOne(path);
+      }
+      if (statusEl) setStatus(statusEl, `已打开 ${path}`, "ok");
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      if (/不存在|404|not found/i.test(msg)) {
+        notifyFileMissing(statusEl);
+        return;
+      }
+      await downloadOne(path);
+    }
+  }
+
+  function renderChatBubbleBody(m) {
+    if (m.kind === "image" && m.path) {
+      return `${m.text ? `<div class="chat-bubble-text">${escapeHtml(m.text)}</div>` : ""}
+        <img class="chat-bubble-image" src="/api/files/raw?path=${encodeURIComponent(m.path)}" alt="${escapeAttr(m.path)}" data-path="${escapeAttr(m.path)}" />
+        <span class="msg-image-path">${escapeHtml(m.path)}</span>`;
+    }
+    if (m.kind === "file") {
+      const paths = messageFilePaths(m);
+      const title = m.text || (paths.length === 1 ? paths[0] : `已上传 ${paths.length} 个文件`);
+      const list = paths
+        .slice(0, 20)
+        .map(
+          (p) =>
+            `<li><button type="button" class="chat-file-link" data-act="open-file" data-path="${escapeAttr(p)}">${escapeHtml(p)}</button></li>`
+        )
+        .join("");
+      const more = paths.length > 20 ? `<li>…共 ${paths.length} 个</li>` : "";
+      return `<div class="chat-file-card">
+        <div class="chat-bubble-text">${escapeHtml(title)}</div>
+        <ul>${list}${more}</ul>
+      </div>`;
+    }
+    return `<div class="chat-bubble-text">${escapeHtml(m.text || "")}</div>`;
+  }
+
+  function isChatNearBottom(threshold = 48) {
+    if (!chatList) return true;
+    return chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight <= threshold;
+  }
+
+  function updateChatJumpBottomBtn() {
+    if (!btnChatBottom) return;
+    const show = messagesCache.length > 0 && !isChatNearBottom();
+    btnChatBottom.hidden = !show;
+  }
+
+  function jumpChatToBottom() {
+    chatLoadedCount = CHAT_PAGE_SIZE;
+    chatNearBottom = true;
+    renderChat(messagesCache, { reset: true, scrollToBottom: true });
+  }
+
+  function loadOlderChat() {
+    if (!chatList || chatLoadingOlder) return;
+    if (chatLoadedCount >= messagesCache.length) return;
+    chatLoadingOlder = true;
+    const prevHeight = chatList.scrollHeight;
+    const prevTop = chatList.scrollTop;
+    chatLoadedCount = Math.min(messagesCache.length, chatLoadedCount + CHAT_PAGE_SIZE);
+    renderChat(messagesCache, {
+      preserveScroll: true,
+      prevHeight,
+      prevTop,
+    });
+    chatLoadingOlder = false;
+  }
+
+  function renderChat(messages, opts = {}) {
+    if (!chatList) return;
+    const list = messages || [];
+    if (opts.reset) {
+      chatLoadedCount = CHAT_PAGE_SIZE;
+    }
+    if (!list.length) {
+      chatLoadedCount = CHAT_PAGE_SIZE;
+      chatList.innerHTML = '<div class="chat-empty">暂无对话，发送消息或上传文件开始</div>';
+      updateChatJumpBottomBtn();
+      return;
+    }
+    chatLoadedCount = Math.min(Math.max(CHAT_PAGE_SIZE, chatLoadedCount), list.length);
+    const start = Math.max(0, list.length - chatLoadedCount);
+    const visible = list.slice(start);
+    const hasOlder = start > 0;
+    const rows = visible
+      .map((m, i) => {
+        const idx = start + i;
+        const role = m.role === "agent" ? "agent" : "user";
+        const label = role === "agent" ? "Agent" : "我";
+        const action =
+          m.kind === "file"
+            ? `<button type="button" class="msg-use" data-act="open" data-idx="${idx}">打开</button>`
+            : `<button type="button" class="msg-use" data-act="copy" data-idx="${idx}">复制</button>`;
+        const delBtn = m.id
+          ? `<button type="button" class="msg-use msg-del" data-act="del" data-id="${escapeAttr(m.id)}">删除</button>`
+          : "";
+        return `<div class="chat-row ${role}">
+          <div class="chat-bubble" data-idx="${idx}">
+            <div class="chat-bubble-meta">
+              <span>${escapeHtml(label)} · ${escapeHtml(m.created_at || "")}</span>
+              <span class="chat-bubble-actions">
+                ${action}
+                ${delBtn}
+              </span>
+            </div>
+            ${renderChatBubbleBody(m)}
+          </div>
+        </div>`;
+      })
+      .join("");
+    const hint = hasOlder
+      ? `<div class="chat-load-hint">向上滚动加载更早消息（已显示 ${visible.length}/${list.length}）</div>`
+      : list.length > CHAT_PAGE_SIZE
+        ? `<div class="chat-load-hint">已显示全部 ${list.length} 条</div>`
+        : "";
+    chatList.innerHTML = hint + rows;
+    if (opts.preserveScroll) {
+      const prevHeight = opts.prevHeight || 0;
+      const prevTop = opts.prevTop || 0;
+      chatList.scrollTop = chatList.scrollHeight - prevHeight + prevTop;
+    } else if (opts.scrollToBottom || chatNearBottom) {
+      chatList.scrollTop = chatList.scrollHeight;
+      chatNearBottom = true;
+    }
+    updateChatJumpBottomBtn();
   }
 
   function clipboardFileName(file, index) {
@@ -541,25 +893,40 @@
     return `clipboard/${stamp}${suffix}.${ext}`;
   }
 
-  function renderMessages(messages) {
+  function renderMessages(messages, opts = {}) {
     messagesCache = messages || [];
-    if (!messagesCache.length) {
+    renderChat(messagesCache, {
+      reset: !!opts.resetPage,
+      scrollToBottom: !!opts.resetPage || chatNearBottom,
+    });
+    // 临时消息仅展示文本/图片；上传的文件走文件管理，不在此面板列出
+    const tempMessages = messagesCache.filter((m) => m.kind !== "file");
+    tempMessagesCache = [...tempMessages].reverse();
+    if (opts.resetPage) msgPage = 1;
+    msgPage = clampPage(msgPage, tempMessagesCache.length);
+    renderPager(msgPager, msgPage, tempMessagesCache.length, (p) => {
+      msgPage = p;
+      renderMessages(messagesCache);
+    });
+    if (!tempMessagesCache.length) {
       msgList.innerHTML = '<li class="empty">暂无消息</li>';
       return;
     }
-    const ordered = [...messagesCache].reverse();
-    msgList.innerHTML = ordered
-      .map((m, i) => {
-        const idx = messagesCache.length - 1 - i;
+    const start = (msgPage - 1) * PAGE_SIZE;
+    const pageItems = tempMessagesCache.slice(start, start + PAGE_SIZE);
+    msgList.innerHTML = pageItems
+      .map((m) => {
+        const idx = messagesCache.indexOf(m);
         const isImage = m.kind === "image" && m.path;
         const body = isImage
           ? `${m.text ? `<div class="msg-text">${escapeHtml(m.text)}</div>` : ""}
              <img class="msg-image" src="/api/files/raw?path=${encodeURIComponent(m.path)}" alt="${escapeAttr(m.path)}" data-path="${escapeAttr(m.path)}" />
              <span class="msg-image-path">${escapeHtml(m.path)}</span>`
           : `<div class="msg-text">${escapeHtml(m.text || "")}</div>`;
+        const roleHint = m.role === "agent" ? " · agent" : "";
         return `<li>
           <div class="msg-meta">
-            <span>${escapeHtml(m.created_at || "")}</span>
+            <span>${escapeHtml(m.created_at || "")}${roleHint}</span>
             <span class="msg-meta-actions">
               <button type="button" class="msg-use" data-act="copy" data-idx="${idx}">一键复制</button>
               <button type="button" class="msg-use msg-del" data-act="del" data-id="${escapeAttr(m.id || "")}">删除</button>
@@ -571,65 +938,145 @@
       .join("");
   }
 
-  async function refreshMessages() {
-    setStatus(msgStatus, "接收中…");
+  async function refreshMessages(opts = {}) {
+    const quiet = !!opts.quiet;
+    if (!quiet) setStatus(msgStatus, "接收中…");
     try {
       const data = await api("/api/messages");
-      renderMessages(data.messages || []);
-      setStatus(msgStatus, `已接收 ${data.messages.length} 条`, "ok");
+      renderMessages(data.messages || [], { resetPage: !!opts.resetPage });
+      if (!quiet) setStatus(msgStatus, `已接收 ${data.messages.length} 条`, "ok");
+    } catch (e) {
+      setStatus(msgStatus, e.message, "error");
+      if (chatStatus) setStatus(chatStatus, e.message, "error");
+    }
+  }
+
+  async function uploadClipboardImages(images) {
+    if (!images.length) return [];
+    const fd = new FormData();
+    images.forEach((item, i) => {
+      const rel = clipboardFileName(item.file, i);
+      fd.append("files", item.file, item.file.name || `paste.${IMAGE_MIME_EXT[item.file.type] || "png"}`);
+      fd.append("relative_paths", rel);
+    });
+    const up = await api("/api/files/upload", { method: "POST", body: fd });
+    return up.saved || [];
+  }
+
+  async function sendTextAndImages({ text, images, statusEl, onClear }) {
+    if (!text.trim() && !images.length) {
+      setStatus(statusEl, "没有可发送的内容", "error");
+      return null;
+    }
+    setStatus(statusEl, "发送中…");
+    const savedPaths = await uploadClipboardImages(images);
+    let lastEntry = null;
+    let trimmedAny = false;
+
+    for (const path of savedPaths) {
+      const { message, trimmed } = await postChatMessage({
+        text: text.trim() && savedPaths.length === 1 ? text : "",
+        kind: "image",
+        path,
+        role: "user",
+      });
+      lastEntry = message;
+      if (trimmed) trimmedAny = true;
+    }
+
+    if (text.trim() && (savedPaths.length === 0 || savedPaths.length > 1)) {
+      const { message, trimmed } = await postChatMessage({ text, kind: "text", role: "user" });
+      lastEntry = message;
+      if (trimmed) trimmedAny = true;
+    }
+
+    onClear();
+    setStatus(statusEl, savedPaths.length ? "已发送（图片已存入文件管理）" : "已发送", "ok");
+    await Promise.all([
+      refreshMessages({ quiet: true, resetPage: true }),
+      savedPaths.length ? refreshFiles() : Promise.resolve(),
+    ]);
+    notifyCacheFullIfNeeded(trimmedAny);
+    if (lastEntry) {
+      try {
+        await dispatchToAgent(lastEntry);
+      } catch (_) {
+        /* agent stub / future errors must not break send */
+      }
+    }
+    return lastEntry;
+  }
+
+  async function sendMessage() {
+    try {
+      await sendTextAndImages({
+        text: msgInput.value,
+        images: [...pendingImages],
+        statusEl: msgStatus,
+        onClear: () => {
+          msgInput.value = "";
+          clearPendingImages();
+        },
+      });
     } catch (e) {
       setStatus(msgStatus, e.message, "error");
     }
   }
 
-  async function sendMessage() {
-    const text = msgInput.value;
-    const images = [...pendingImages];
-    if (!text.trim() && !images.length) {
-      setStatus(msgStatus, "没有可发送的内容", "error");
-      return;
-    }
+  async function sendChatMessage() {
     try {
-      setStatus(msgStatus, "发送中…");
-      const savedPaths = [];
-      if (images.length) {
-        const fd = new FormData();
-        images.forEach((item, i) => {
-          const rel = clipboardFileName(item.file, i);
-          fd.append("files", item.file, item.file.name || `paste.${IMAGE_MIME_EXT[item.file.type] || "png"}`);
-          fd.append("relative_paths", rel);
-        });
-        const up = await api("/api/files/upload", { method: "POST", body: fd });
-        savedPaths.push(...(up.saved || []));
-      }
-
-      for (const path of savedPaths) {
-        await api("/api/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: text.trim() && savedPaths.length === 1 ? text : "",
-            kind: "image",
-            path,
-          }),
-        });
-      }
-
-      if (text.trim() && (savedPaths.length === 0 || savedPaths.length > 1)) {
-        await api("/api/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, kind: "text" }),
-        });
-      }
-
-      msgInput.value = "";
-      clearPendingImages();
-      setStatus(msgStatus, savedPaths.length ? `已发送（图片已存入文件管理）` : "已发送", "ok");
-      await Promise.all([refreshMessages(), refreshFiles()]);
+      await sendTextAndImages({
+        text: chatInput.value,
+        images: [...chatPendingImages],
+        statusEl: chatStatus,
+        onClear: () => {
+          chatInput.value = "";
+          clearChatPending();
+        },
+      });
     } catch (e) {
-      setStatus(msgStatus, e.message, "error");
+      setStatus(chatStatus, e.message, "error");
     }
+  }
+
+  function folderLabelFromPaths(paths) {
+    if (!paths.length) return "已上传文件";
+    const first = paths[0].replace(/\\/g, "/");
+    const parts = first.split("/");
+    if (parts.length > 1) return `已上传文件夹 ${parts[0]}（${paths.length} 个文件）`;
+    if (paths.length === 1) return paths[0];
+    return `已上传 ${paths.length} 个文件`;
+  }
+
+  async function sendChatUpload(fileList) {
+    const files = [...fileList];
+    if (!files.length) return;
+    try {
+      const saved = await uploadFileList(files, null, chatStatus);
+      if (!saved.length) return;
+      const { message: entry, trimmed } = await postChatMessage({
+        kind: "file",
+        role: "user",
+        text: folderLabelFromPaths(saved),
+        paths: saved,
+      });
+      setStatus(chatStatus, `已上传并记录 ${saved.length} 个文件`, "ok");
+      await refreshMessages({ quiet: true, resetPage: true });
+      notifyCacheFullIfNeeded(trimmed);
+      try {
+        await dispatchToAgent(entry);
+      } catch (_) {
+        /* ignore */
+      }
+    } catch (e) {
+      setStatus(chatStatus, e.message, "error");
+    }
+  }
+
+  function setChatUploadMenuOpen(open) {
+    if (!chatUploadMenu || !btnChatUpload) return;
+    chatUploadMenu.hidden = !open;
+    btnChatUpload.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
   async function copyMessage() {
@@ -642,17 +1089,147 @@
   }
 
   // Events
-  $("#file-input").addEventListener("change", (e) => {
-    uploadFileList(e.target.files);
+  $("#file-input").addEventListener("change", async (e) => {
+    try {
+      await uploadFileList(e.target.files);
+    } catch (_) {
+      /* status already set */
+    }
     e.target.value = "";
   });
-  $("#folder-input").addEventListener("change", (e) => {
-    uploadFileList(e.target.files);
+  $("#folder-input").addEventListener("change", async (e) => {
+    try {
+      await uploadFileList(e.target.files);
+    } catch (_) {
+      /* status already set */
+    }
     e.target.value = "";
   });
   $("#btn-refresh-files").addEventListener("click", refreshFiles);
   $("#btn-download-selected").addEventListener("click", downloadSelected);
   $("#btn-delete-selected").addEventListener("click", deleteSelected);
+
+  $("#btn-chat-send").addEventListener("click", sendChatMessage);
+  chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendChatMessage();
+    }
+  });
+  chatInput.addEventListener("paste", (e) => {
+    const items = [...(e.clipboardData?.items || [])];
+    const imageItems = items.filter((it) => it.kind === "file" && it.type.startsWith("image/"));
+    if (!imageItems.length) return;
+    e.preventDefault();
+    for (const it of imageItems) {
+      const file = it.getAsFile();
+      if (file) addChatPendingImage(file);
+    }
+    setStatus(chatStatus, `已粘贴 ${imageItems.length} 张图片，点击发送上传`, "ok");
+  });
+
+  btnChatUpload.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setChatUploadMenuOpen(chatUploadMenu.hidden);
+  });
+  $("#btn-chat-upload-file").addEventListener("click", () => {
+    setChatUploadMenuOpen(false);
+    $("#chat-file-input").click();
+  });
+  $("#btn-chat-upload-folder").addEventListener("click", () => {
+    setChatUploadMenuOpen(false);
+    $("#chat-folder-input").click();
+  });
+  $("#chat-file-input").addEventListener("change", async (e) => {
+    await sendChatUpload(e.target.files);
+    e.target.value = "";
+  });
+  $("#chat-folder-input").addEventListener("change", async (e) => {
+    await sendChatUpload(e.target.files);
+    e.target.value = "";
+  });
+  document.addEventListener("click", (e) => {
+    if (!chatUploadMenu || chatUploadMenu.hidden) return;
+    if (e.target.closest(".chat-upload-wrap")) return;
+    setChatUploadMenuOpen(false);
+  });
+
+  chatPendingEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".pending-remove");
+    if (!btn) return;
+    const id = btn.dataset.pid;
+    const idx = chatPendingImages.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    URL.revokeObjectURL(chatPendingImages[idx].url);
+    chatPendingImages.splice(idx, 1);
+    renderChatPending();
+  });
+
+  if (chatList) {
+    chatList.addEventListener("scroll", () => {
+      chatNearBottom = isChatNearBottom();
+      updateChatJumpBottomBtn();
+      if (chatList.scrollTop <= 12) {
+        loadOlderChat();
+      }
+    });
+  }
+  if (btnChatBottom) {
+    btnChatBottom.addEventListener("click", () => jumpChatToBottom());
+  }
+
+  chatList.addEventListener("click", async (e) => {
+    const img = e.target.closest(".chat-bubble-image");
+    if (img && img.dataset.path) {
+      previewFile(img.dataset.path, "image");
+      return;
+    }
+    const fileLink = e.target.closest("[data-act='open-file']");
+    if (fileLink && fileLink.dataset.path) {
+      try {
+        await openChatFile(fileLink.dataset.path);
+      } catch (err) {
+        setStatus(chatStatus, err.message || "打开失败", "error");
+      }
+      return;
+    }
+    const btn = e.target.closest(".msg-use");
+    if (!btn) return;
+    if (btn.dataset.act === "del") {
+      try {
+        await deleteMessageById(btn.dataset.id, chatStatus);
+      } catch (err) {
+        setStatus(chatStatus, err.message || "删除失败", "error");
+      }
+      return;
+    }
+    const idx = Number(btn.dataset.idx);
+    const m = messagesCache[idx];
+    if (!m) return;
+    if (btn.dataset.act === "open") {
+      const paths = messageFilePaths(m);
+      if (!paths.length) {
+        setStatus(chatStatus, "没有可打开的文件", "error");
+        return;
+      }
+      try {
+        await openChatFile(paths[0]);
+        if (paths.length > 1) {
+          setStatus(chatStatus, `已打开 ${paths[0]}（共 ${paths.length} 个，可点列表中的文件名打开其它）`, "ok");
+        }
+      } catch (err) {
+        setStatus(chatStatus, err.message || "打开失败", "error");
+      }
+      return;
+    }
+    if (btn.dataset.act !== "copy") return;
+    try {
+      await copyText(copyPayloadForMessage(m));
+      setStatus(chatStatus, m.kind === "image" ? "已复制图片路径" : "已复制", "ok");
+    } catch (_) {
+      setStatus(chatStatus, "复制失败，请手动选择复制", "error");
+    }
+  });
 
   checkAll.addEventListener("change", () => {
     fileTbody.querySelectorAll("input.row-check").forEach((el) => {
@@ -691,7 +1268,11 @@
   dropzone.addEventListener("drop", async (e) => {
     e.preventDefault();
     dropzone.classList.remove("dragover");
-    await handleDropItems(e.dataTransfer);
+    try {
+      await handleDropItems(e.dataTransfer);
+    } catch (_) {
+      /* status already set in uploadFileList */
+    }
   });
 
   $("#btn-send").addEventListener("click", sendMessage);
@@ -741,6 +1322,21 @@
     ta.remove();
   }
 
+  async function deleteMessageById(id, statusEl = msgStatus) {
+    if (!id) return false;
+    if (!confirm("确认删除该条消息？")) return false;
+    const result = await api(`/api/messages/${encodeURIComponent(id)}`, { method: "DELETE" });
+    setStatus(
+      statusEl,
+      result.deleted_file ? `已删除（并移除文件 ${result.deleted_file}）` : "已删除",
+      "ok"
+    );
+    const data = await api("/api/messages");
+    renderMessages(data.messages || []);
+    if (result.deleted_file) await refreshFiles();
+    return true;
+  }
+
   msgList.addEventListener("click", async (e) => {
     const img = e.target.closest(".msg-image");
     if (img && img.dataset.path) {
@@ -762,28 +1358,20 @@
       const m = messagesCache[idx];
       if (!m) return;
       try {
-        const payload = m.kind === "image" && m.path ? m.path : m.text || "";
-        await copyText(payload);
-        setStatus(msgStatus, m.kind === "image" ? "已复制图片路径" : "已复制该条消息", "ok");
+        await copyText(copyPayloadForMessage(m));
+        setStatus(
+          msgStatus,
+          m.kind === "image" ? "已复制图片路径" : m.kind === "file" ? "已复制文件路径" : "已复制该条消息",
+          "ok"
+        );
       } catch (_) {
         setStatus(msgStatus, "复制失败，请手动选择复制", "error");
       }
       return;
     }
     if (act === "del") {
-      const id = btn.dataset.id;
-      if (!id) return;
-      if (!confirm("确认删除该条消息？")) return;
       try {
-        const result = await api(`/api/messages/${encodeURIComponent(id)}`, { method: "DELETE" });
-        setStatus(
-          msgStatus,
-          result.deleted_file ? `已删除（并移除文件 ${result.deleted_file}）` : "已删除",
-          "ok"
-        );
-        const data = await api("/api/messages");
-        renderMessages(data.messages || []);
-        if (result.deleted_file) await refreshFiles();
+        await deleteMessageById(btn.dataset.id, msgStatus);
       } catch (err) {
         setStatus(msgStatus, err.message, "error");
       }
@@ -794,8 +1382,12 @@
     if (!confirm("确认清除全部历史消息？")) return;
     try {
       await api("/api/messages", { method: "DELETE" });
+      msgPage = 1;
+      chatLoadedCount = CHAT_PAGE_SIZE;
+      chatNearBottom = true;
       renderMessages([]);
       setStatus(msgStatus, "已清除全部历史", "ok");
+      if (chatStatus) setStatus(chatStatus, "已清除全部历史", "ok");
     } catch (err) {
       setStatus(msgStatus, err.message, "error");
     }
@@ -818,7 +1410,8 @@
     if (tip && isWeChat()) tip.hidden = false;
     try {
       const cfg = await api("/api/config");
-      $("#msg-limit-hint").textContent = `（保留 ${cfg.message_history_limit} 条）`;
+      messageHistoryLimit = Number(cfg.message_history_limit) || messageHistoryLimit;
+      $("#msg-limit-hint").textContent = `（保留 ${messageHistoryLimit} 条）`;
     } catch (_) {
       /* ignore */
     }
