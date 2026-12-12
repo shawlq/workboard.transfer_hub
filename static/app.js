@@ -1405,7 +1405,73 @@
     applyPreviewGeom(previewGeom);
   });
 
+  const VIEW_KEY = "transfer-hub-view";
+  const VIEW_LABELS = { chat: "对话", admin: "后台" };
+  const btnViewSwitch = $("#btn-view-switch");
+  const viewMenu = $("#view-menu");
+  const viewCurrent = $("#view-current");
+
+  function closeViewMenu() {
+    if (!viewMenu || !btnViewSwitch) return;
+    viewMenu.hidden = true;
+    btnViewSwitch.setAttribute("aria-expanded", "false");
+  }
+
+  function setView(view, { persist = true } = {}) {
+    const next = view === "admin" ? "admin" : "chat";
+    document.body.dataset.view = next;
+    if (viewCurrent) viewCurrent.textContent = VIEW_LABELS[next];
+    if (viewMenu) {
+      viewMenu.querySelectorAll("[data-view]").forEach((el) => {
+        el.setAttribute("aria-selected", el.dataset.view === next ? "true" : "false");
+      });
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(VIEW_KEY, next);
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    closeViewMenu();
+  }
+
+  function initViewSwitch() {
+    let saved = "chat";
+    try {
+      const v = localStorage.getItem(VIEW_KEY);
+      if (v === "chat" || v === "admin") saved = v;
+    } catch (_) {
+      /* ignore */
+    }
+    setView(saved, { persist: false });
+
+    if (!btnViewSwitch || !viewMenu) return;
+
+    btnViewSwitch.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = viewMenu.hidden;
+      viewMenu.hidden = !open;
+      btnViewSwitch.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+
+    viewMenu.addEventListener("click", (e) => {
+      const opt = e.target.closest("[data-view]");
+      if (!opt) return;
+      setView(opt.dataset.view);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!viewMenu.hidden && !e.target.closest("#view-switch")) closeViewMenu();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeViewMenu();
+    });
+  }
+
   async function init() {
+    initViewSwitch();
     const tip = $("#wechat-tip");
     if (tip && isWeChat()) tip.hidden = false;
     try {

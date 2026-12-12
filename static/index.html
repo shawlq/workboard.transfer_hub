@@ -11,12 +11,24 @@
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" sizes="180x180" />
   <link rel="manifest" href="/static/site.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=20261212-chatscroll" />
+  <link rel="stylesheet" href="/static/style.css?v=20261212-chatwide" />
 </head>
-<body>
+<body data-view="chat">
   <header class="top">
-    <h1>Transfer Hub</h1>
-    <p class="tagline">本地文件与临时消息中转</p>
+    <div class="top-bar">
+      <h1>Transfer Hub</h1>
+      <div class="view-switch" id="view-switch">
+        <button type="button" class="view-switch-btn" id="btn-view-switch" aria-haspopup="listbox" aria-expanded="false" aria-controls="view-menu">
+          <span class="view-switch-label">视图</span>
+          <span class="view-switch-current" id="view-current">对话</span>
+          <svg class="view-switch-caret" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg>
+        </button>
+        <ul class="view-menu" id="view-menu" role="listbox" aria-label="选择视图" hidden>
+          <li role="option" data-view="chat" aria-selected="true">对话</li>
+          <li role="option" data-view="admin" aria-selected="false">后台</li>
+        </ul>
+      </div>
+    </div>
     <p class="wechat-tip" id="wechat-tip" hidden>
       当前是微信内置浏览器，文件下载常会失败。请点右上角 <strong>···</strong> →「在浏览器中打开」后再下载。
     </p>
@@ -25,7 +37,6 @@
   <section class="panel chat-panel" id="chat-panel" aria-labelledby="chat-title">
     <div class="panel-head">
       <h2 id="chat-title">对话</h2>
-      <p class="chat-hint">发送的文本/粘贴图 → 临时消息；上传按钮的文件/文件夹 → 文件管理</p>
     </div>
     <div class="chat-list-wrap">
       <div class="chat-list" id="chat-list" role="log" aria-live="polite">
@@ -141,6 +152,6 @@
     <div class="dialog-resize" id="preview-resize" title="拖拽调整大小"></div>
   </dialog>
 
-  <script src="/static/app.js?v=20261212-chatdel2"></script>
+  <script src="/static/app.js?v=20261212-views"></script>
 </body>
 </html>

@@ -33,16 +33,175 @@ html, body {
   margin: 0 auto;
 }
 
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .top h1 {
   margin: 0;
   font-size: 1.65rem;
   letter-spacing: -0.02em;
 }
 
-.tagline {
-  margin: 0.25rem 0 0;
+.view-switch {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.view-switch-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  padding: 0.4rem 0.65rem 0.4rem 0.75rem;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.view-switch-btn:hover {
+  border-color: #b8afa3;
+  background: #faf7f2;
+}
+
+.view-switch-btn[aria-expanded="true"] {
+  border-color: #b7d8cc;
+  background: var(--accent-soft);
+}
+
+.view-switch-label {
   color: var(--muted);
-  font-size: 0.95rem;
+}
+
+.view-switch-current {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.view-switch-caret {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.view-switch-btn[aria-expanded="true"] .view-switch-caret {
+  transform: rotate(180deg);
+}
+
+.view-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 7.5rem;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+
+.view-menu[hidden] {
+  display: none !important;
+}
+
+.view-menu li {
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.view-menu li:hover {
+  background: #faf7f2;
+}
+
+.view-menu li[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+body[data-view="chat"] .layout {
+  display: none !important;
+}
+
+body[data-view="admin"] .chat-panel {
+  display: none !important;
+}
+
+/* 对话视图：整页锁在一屏内，列表区内滚，兼容手机/平板/电脑 */
+body[data-view="chat"] {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+}
+
+body[data-view="chat"] .top {
+  flex-shrink: 0;
+  max-width: none;
+  width: calc(100% - 1rem);
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+body[data-view="chat"] .chat-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  max-width: none;
+  width: calc(100% - 1rem);
+  margin-top: 0.35rem;
+  margin-bottom: 0.65rem;
+  margin-left: auto;
+  margin-right: auto;
+  overflow: hidden;
+}
+
+body[data-view="chat"] .chat-bubble {
+  max-width: min(88%, 720px);
+}
+
+body[data-view="chat"] .chat-panel > .panel-head,
+body[data-view="chat"] .chat-panel > .chat-pending,
+body[data-view="chat"] .chat-panel > .chat-compose,
+body[data-view="chat"] .chat-panel > .status {
+  flex-shrink: 0;
+}
+
+body[data-view="chat"] .chat-list-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body[data-view="chat"] .chat-list {
+  --chat-list-min-h: 0;
+  --chat-list-max-h: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  height: 100%;
 }
 
 .wechat-tip {
@@ -68,22 +227,18 @@ html, body {
   margin-right: auto;
 }
 
-.chat-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
 .chat-list-wrap {
   position: relative;
 }
 
 .chat-list {
+  --chat-list-min-h: 180px;
+  --chat-list-max-h: min(42vh, 420px);
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  min-height: 180px;
-  max-height: min(42vh, 420px);
+  min-height: var(--chat-list-min-h);
+  max-height: var(--chat-list-max-h);
   overflow: auto;
   padding: 0.75rem;
   border: 1px solid var(--line);
@@ -893,11 +1048,29 @@ html, body {
     padding: 0.75rem 0.85rem 1.5rem;
   }
   .top { padding: 1rem 0.85rem 0.25rem; }
+  .top h1 { font-size: 1.35rem; }
   .chat-panel.panel {
     margin-left: auto;
     margin-right: auto;
     width: calc(100% - 1.7rem);
     padding: 0.85rem;
+  }
+  body[data-view="chat"] .chat-panel {
+    margin-bottom: 0.5rem;
+    width: calc(100% - 0.6rem);
+    padding: 0.65rem 0.55rem;
+  }
+  body[data-view="chat"] .top {
+    width: calc(100% - 0.6rem);
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+  }
+  body[data-view="chat"] .chat-bubble {
+    max-width: 92%;
+  }
+  body:not([data-view="chat"]) .chat-list {
+    --chat-list-min-h: 240px;
+    --chat-list-max-h: min(58vh, 560px);
   }
   .chat-bubble {
     max-width: 88%;
