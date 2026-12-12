@@ -49,7 +49,7 @@
     <div class="chat-pending" id="chat-pending" hidden></div>
     <div class="chat-compose">
       <label class="sr-only" for="chat-input">对话输入</label>
-      <textarea id="chat-input" rows="2" placeholder="输入消息，粘贴截图；Enter 发送，Shift+Enter 换行…"></textarea>
+      <textarea id="chat-input" rows="2" placeholder="输入消息，粘贴截图；Enter 换行，Ctrl+Enter 发送…"></textarea>
       <div class="chat-tools">
         <div class="chat-upload-wrap">
           <button type="button" class="icon-btn" id="btn-chat-upload" title="上传文件/文件夹" aria-label="上传文件或文件夹" aria-haspopup="true" aria-expanded="false">
@@ -62,7 +62,7 @@
           <input type="file" id="chat-file-input" multiple hidden />
           <input type="file" id="chat-folder-input" webkitdirectory multiple hidden />
         </div>
-        <button type="button" class="icon-btn primary" id="btn-chat-send" title="发送" aria-label="发送">
+        <button type="button" class="icon-btn primary" id="btn-chat-send" title="发送 (Ctrl+Enter)" aria-label="发送">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
         </button>
       </div>
