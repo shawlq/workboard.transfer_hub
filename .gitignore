@@ -10,7 +10,11 @@ env/
 *.egg-info/
 .eggs/
 dist/
-build/
+# packaging artifacts under build/ (keep client source tracked)
+build/.venv/
+build/dist/
+build/**/__pycache__/
+build/*.egg-info/
 *.egg
 
 # Compiled binaries / objects

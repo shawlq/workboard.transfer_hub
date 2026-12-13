@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Transfer Hub 对话
+Name[en]=Transfer Hub Chat
+Comment=Transfer Hub desktop chat client
+Comment[zh_CN]=Transfer Hub 桌面聊天客户端
+Exec=transfer-hub-chat
+Icon=transfer-hub-chat
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupNotify=true
+Keywords=chat;transfer;hub;

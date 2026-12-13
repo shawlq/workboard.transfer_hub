@@ -1,0 +1,18 @@
+{
+  "routes": [
+    {
+      "host": "192.168.1.5",
+      "port": 12002,
+      "enabled": true
+    },
+    {
+      "host": "100.97.133.46",
+      "port": 12002,
+      "enabled": true
+    }
+  ],
+  "tcp_attempts": 3,
+  "tcp_timeout_sec": 1.5,
+  "poll_interval_ms": 4000,
+  "quick_hotkey": "Ctrl+Shift+Z"
+}
