@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG_NAME="transfer-hub-chat"
-VERSION="${VERSION:-1.0.7}"
+VERSION="${VERSION:-1.0.8}"
 ARCH="all"
 DIST="$ROOT/dist"
 STAGE="$DIST/stage"

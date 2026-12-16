@@ -9,21 +9,7 @@ from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMenu, QVBoxLayou
 from transfer_chat import __version__
 from transfer_chat.api import ApiClient
 from transfer_chat.chat_widgets import ACCENT, PANEL, ComposerWidget
-
-
-class _Worker(QThread):
-    finished_ok = pyqtSignal(object)
-    finished_err = pyqtSignal(str)
-
-    def __init__(self, fn, parent=None):
-        super().__init__(parent)
-        self._fn = fn
-
-    def run(self) -> None:
-        try:
-            self.finished_ok.emit(self._fn())
-        except Exception as exc:  # noqa: BLE001
-            self.finished_err.emit(str(exc))
+from transfer_chat.workers import FnWorker, stop_workers
 
 
 class QuickSendPopup(QWidget):
@@ -222,19 +208,19 @@ class QuickSendPopup(QWidget):
         def work() -> None:
             self.api.send_text_and_images(text, image_items)
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(_: object) -> None:
             self._set_status("已发送")
             self.sent.emit()
-            self._cleanup(worker)
+            self._forget_worker(worker)
             self.hide()
             self._suppress_auto_hide = False
 
         def on_err(msg: str) -> None:
             self._set_status(msg, error=True)
-            self._cleanup(worker)
+            self._forget_worker(worker)
             self._suppress_auto_hide = False
             self._focus_input()
 
@@ -251,19 +237,19 @@ class QuickSendPopup(QWidget):
         def work() -> None:
             self.api.send_file_upload(paths, rels)
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(_: object) -> None:
             self._set_status("已上传")
             self.sent.emit()
-            self._cleanup(worker)
+            self._forget_worker(worker)
             self.hide()
             self._suppress_auto_hide = False
 
         def on_err(msg: str) -> None:
             self._set_status(msg, error=True)
-            self._cleanup(worker)
+            self._forget_worker(worker)
             self._suppress_auto_hide = False
             self._focus_input()
 
@@ -271,7 +257,13 @@ class QuickSendPopup(QWidget):
         worker.finished_err.connect(on_err)
         worker.start()
 
-    def _cleanup(self, worker: QThread) -> None:
+    def stop_workers(self) -> None:
+        stop_workers(self._workers)
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self.stop_workers()
+        super().closeEvent(event)
+
+    def _forget_worker(self, worker: QThread) -> None:
         if worker in self._workers:
             self._workers.remove(worker)
-        worker.deleteLater()

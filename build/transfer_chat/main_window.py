@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+
 from PyQt6.QtCore import QThread, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QIcon
 from PyQt6.QtWidgets import (
@@ -21,21 +22,7 @@ from transfer_chat.chat_widgets import ACCENT, BG, PANEL, ChatListWidget, Compos
 from transfer_chat.config import icon_path, load_config, save_config
 from transfer_chat.connection import ConnectionManager, ConnectResult
 from transfer_chat.settings_dialog import SettingsDialog
-
-
-class _Worker(QThread):
-    finished_ok = pyqtSignal(object)
-    finished_err = pyqtSignal(str)
-
-    def __init__(self, fn, parent=None):
-        super().__init__(parent)
-        self._fn = fn
-
-    def run(self) -> None:
-        try:
-            self.finished_ok.emit(self._fn())
-        except Exception as exc:  # noqa: BLE001
-            self.finished_err.emit(str(exc))
+from transfer_chat.workers import FnWorker, stop_workers
 
 
 class MainChatWindow(QMainWindow):
@@ -146,8 +133,15 @@ class MainChatWindow(QMainWindow):
         self.activateWindow()
         self.open_requested.emit()
 
+    def stop_workers(self) -> None:
+        """Stop poll + wait for background threads before window teardown."""
+        self.poll.stop()
+        self._refresh_busy = False
+        stop_workers(self._workers)
+
     def closeEvent(self, event) -> None:  # noqa: N802
         if self._force_quit:
+            self.stop_workers()
             event.accept()
             return
         event.ignore()
@@ -187,17 +181,17 @@ class MainChatWindow(QMainWindow):
         def work() -> ConnectResult:
             return self.conn.connect()
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(result: object) -> None:
             assert isinstance(result, ConnectResult)
             self.apply_connection(result)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         def on_err(msg: str) -> None:
             self.apply_connection(ConnectResult(ok=False, error=msg))
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         worker.finished_ok.connect(on_ok)
         worker.finished_err.connect(on_err)
@@ -228,7 +222,7 @@ class MainChatWindow(QMainWindow):
         def work() -> list[dict[str, Any]]:
             return self.api.get_messages()
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(msgs: object) -> None:
@@ -251,12 +245,12 @@ class MainChatWindow(QMainWindow):
                 self.set_status(f"刷新失败：{exc}", error=True)
             finally:
                 self._refresh_busy = False
-                self._cleanup_worker(worker)
+                self._forget_worker(worker)
 
         def on_err(msg: str) -> None:
             self._refresh_busy = False
             self.set_status(f"刷新失败：{msg}", error=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         worker.finished_ok.connect(on_ok)
         worker.finished_err.connect(on_err)
@@ -275,17 +269,17 @@ class MainChatWindow(QMainWindow):
         def work() -> None:
             self.api.send_text_and_images(text, image_items)
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(_: object) -> None:
             self.set_status("已发送")
             self.refresh_messages(stick_bottom=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         def on_err(msg: str) -> None:
             self.set_status(msg, error=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         worker.finished_ok.connect(on_ok)
         worker.finished_err.connect(on_err)
@@ -299,17 +293,17 @@ class MainChatWindow(QMainWindow):
         def work() -> None:
             self.api.send_file_upload(paths, rels)
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(_: object) -> None:
             self.set_status(f"已上传 {len(paths)} 个文件")
             self.refresh_messages(stick_bottom=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         def on_err(msg: str) -> None:
             self.set_status(msg, error=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         worker.finished_ok.connect(on_ok)
         worker.finished_err.connect(on_err)
@@ -323,17 +317,17 @@ class MainChatWindow(QMainWindow):
         def work() -> None:
             self.api.delete_message(msg_id)
 
-        worker = _Worker(work, self)
+        worker = FnWorker(work, self)
         self._workers.append(worker)
 
         def on_ok(_: object) -> None:
             self.set_status("已删除")
             self.refresh_messages(stick_bottom=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         def on_err(msg: str) -> None:
             self.set_status(msg, error=True)
-            self._cleanup_worker(worker)
+            self._forget_worker(worker)
 
         worker.finished_ok.connect(on_ok)
         worker.finished_err.connect(on_err)
@@ -347,7 +341,7 @@ class MainChatWindow(QMainWindow):
             return
         QDesktopServices.openUrl(QUrl(url))
 
-    def _cleanup_worker(self, worker: QThread) -> None:
+    def _forget_worker(self, worker: QThread) -> None:
+        # Deletion is owned by FnWorker.finished → deleteLater.
         if worker in self._workers:
             self._workers.remove(worker)
-        worker.deleteLater()

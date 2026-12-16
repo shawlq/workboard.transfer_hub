@@ -16,15 +16,15 @@ cd build
 ```bash
 cd build
 ./packaging/make-deb.sh
-# 产物：dist/transfer-hub-chat_1.0.7_all.deb
+# 产物：dist/transfer-hub-chat_1.0.8_all.deb
 ```
 
 对方 Ubuntu 24.04 上安装：
 
 ```bash
-sudo apt install ./transfer-hub-chat_1.0.7_all.deb
+sudo apt install ./transfer-hub-chat_1.0.8_all.deb
 # 或
-sudo dpkg -i transfer-hub-chat_1.0.7_all.deb
+sudo dpkg -i transfer-hub-chat_1.0.8_all.deb
 sudo apt-get install -f   # 若缺依赖则自动补 python3-pyqt6 等
 ```
 

@@ -154,9 +154,13 @@ class ChatApp:
         self._tray_click_count = 0
 
     def quit(self) -> None:
+        # Stop background QThreads before destroying windows — otherwise Qt
+        # aborts with: "QThread: Destroyed while thread is still running".
         self._hotkey.clear()
-        self.main.set_force_quit(True)
         self.tray.hide()
+        self.quick.stop_workers()
+        self.main.stop_workers()
+        self.main.set_force_quit(True)
         self.quick.close()
         self.main.close()
         self.app.quit()
