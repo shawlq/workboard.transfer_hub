@@ -7,7 +7,7 @@
 ## 快速操作（给 AI / 运维）
 
 ```bash
-cd ~/workdir/workboard/transfer_hub
+cd ~/workdir/workboard/apps/transfer_hub
 ./service.sh start     # 后台启动
 ./service.sh stop      # 停止
 ./service.sh restart   # 重启

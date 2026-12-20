@@ -300,6 +300,30 @@
     return /MicroMessenger/i.test(navigator.userAgent || "");
   }
 
+  function hapDownloader() {
+    const native = window.MyBoardNative;
+    if (native && typeof native.downloadFile === "function") return native;
+    return null;
+  }
+
+  async function waitNativeDownload(native, started) {
+    if (started && typeof started.then === "function") {
+      return await started;
+    }
+    const begin = Date.now();
+    while (Date.now() - begin < 10 * 60 * 1000) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (typeof native.getDownloadState !== "function") break;
+      const state = native.getDownloadState();
+      if (state === "ok" || state === "cancelled" || state === "error") return state;
+    }
+    throw new Error("下载超时");
+  }
+
+  function absoluteUrl(path) {
+    return new URL(path, window.location.href).href;
+  }
+
   function triggerBlobDownload(blob, filename) {
     // Client-side name wins → keeps 向日葵.docx on Chrome / Edge / Firefox / most Android browsers.
     // Do NOT use hidden iframes — Chrome blocks those downloads as "下载失败".
@@ -351,6 +375,21 @@
 
     setStatus(fileStatus, `正在下载 ${name}…`);
     try {
+      const native = hapDownloader();
+      if (native) {
+        setStatus(fileStatus, `请在保存框中确认保存 ${name}`);
+        const started = native.downloadFile(absoluteUrl(url), name);
+        const result = await waitNativeDownload(native, started);
+        if (result === "cancelled") {
+          setStatus(fileStatus, "已取消保存", "");
+          return;
+        }
+        if (result === "error") {
+          throw new Error("保存失败");
+        }
+        setStatus(fileStatus, `已下载 ${name}`, "ok");
+        return;
+      }
       const res = await fetch(url);
       if (!res.ok) {
         let detail = res.statusText;
@@ -394,6 +433,25 @@
     }
     setStatus(fileStatus, "正在打包…");
     try {
+      const native = hapDownloader();
+      if (native && typeof native.downloadPost === "function") {
+        setStatus(fileStatus, "请在保存框中确认保存 transfer-hub.zip");
+        const started = native.downloadPost(
+          absoluteUrl("/api/files/download-zip"),
+          "transfer-hub.zip",
+          JSON.stringify({ paths }),
+        );
+        const result = await waitNativeDownload(native, started);
+        if (result === "cancelled") {
+          setStatus(fileStatus, "已取消保存", "");
+          return;
+        }
+        if (result === "error") {
+          throw new Error("保存失败");
+        }
+        setStatus(fileStatus, `已下载 ${paths.length} 项`, "ok");
+        return;
+      }
       const res = await api("/api/files/download-zip", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
